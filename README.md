@@ -7,8 +7,7 @@ Slideshow [link](https://docs.google.com/presentation/d/1onliJd8v1fkG2g15TDsH3s0
 ## Requirements
 
 - Python 3.11 (required for NeMo compatibility)
-- CUDA 12.9 compatible GPU
-- Windows 10/11
+- CUDA 12.9 compatible GPU   (works with other vers but this is the setup I had)
 
 ## Setup
 
