@@ -5,11 +5,23 @@ if not hasattr(signal, 'SIGKILL'):
 
 import torch   # torch is required before nemo
 import nemo.collections.asr as nemo_asr  #  imports the actual nemo package for parakeet asr capabilities
-from datasets import load_dataset
+### from datasets import load_dataset
 import time
 import psutil # for cpu memory logging
 import matplotlib.pyplot as plt
 import os
+
+import requests
+
+url = ""
+audio_path = ""
+
+with open(audio_path, "wb") as f:
+    f.write(requests.get(url).content)
+
+print(audio_path)
+
+audio_file = audio_path
 
 def main():
     device1 = torch.device("cuda" if torch.cuda.is_available() else "cpu")  # SHOULD be using cuda if done correctly
@@ -22,9 +34,9 @@ def main():
     asr_model1.eval().to(device1)  # model on cuda device
     asr_model2.eval().to(device2)  # model on cpu device
 
-    dataset = load_dataset("hf-internal-testing/librispeech_asr_dummy", "clean", split="validation", trust_remote_code=True)
+    #dataset = load_dataset("hf-internal-testing/librispeech_asr_dummy", "clean", split="validation", trust_remote_code=True)
     # avoid torchcodec audio decoding - use the array directly
-    audio_file = dataset[0]["file"]
+    #audio_file = dataset[0]["file"]
     
     # 4060 bench
     start = time.time()
