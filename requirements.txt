@@ -15,5 +15,8 @@ tqdm==4.67.1
 wget==3.2
 nemo_toolkit[asr]==2.0.0
 matplotlib>=3.10.0
-
-# Note: This setup works on Python 3.11. Python 3.13 has compatibility issues with some packages.
+datasets
+psutil>=7.1.0
+cuda-python>=12.3
+#ffmpeg  isn't needing for this task
+# this setup works on Python 3.11 may have to debug compatibility issues with other vers
