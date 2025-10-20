@@ -13,15 +13,19 @@ import os
 
 import requests
 
+#text speech url and path
+
+'''
 url = ""
-audio_path = ""
+audio_path = ""  # downloaded audio file path
 
 with open(audio_path, "wb") as f:
     f.write(requests.get(url).content)
 
 print(audio_path)
+'''
 
-audio_file = audio_path
+audio_file = 'tts.wav'
 
 def main():
     device1 = torch.device("cuda" if torch.cuda.is_available() else "cpu")  # SHOULD be using cuda if done correctly
@@ -38,6 +42,10 @@ def main():
     # avoid torchcodec audio decoding - use the array directly
     #audio_file = dataset[0]["file"]
     
+    # warmup runs to avoid cold start - to prevent excessively misleading times
+    warmupGPU = asr_model1.transcribe([audio_file])
+    torch.cuda.reset_peak_memory_stats()  # reset memory tracking after warmup
+    
     # 4060 bench
     start = time.time()
     result = asr_model1.transcribe([audio_file])
@@ -47,7 +55,14 @@ def main():
     print(gpu_memory)
     print(result[0])
 
-    # cpu bench
+    # cpu warmup
+    warmupCPU = asr_model2.transcribe([audio_file])
+
+    ### For reference GPU did 6.33 SECONDS / it before warm, and after 7.14 it / seconds
+    ### For reference CPU did 2.25 SECONDS / it before warm, and after 1.95 SECONDS / it
+    ### Warmup helps a lot with consistency and fairness to ensure we don't include time where GPU isn't running
+    
+    #cpu bench
     start = time.time()
     result = asr_model2.transcribe([audio_file])
     cpu_time = (time.time() - start) * 1000
