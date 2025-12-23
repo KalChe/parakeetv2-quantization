@@ -1,19 +1,15 @@
 # speed and memory of one clip on GPU and CPU
-import signal
 import time
 
 import matplotlib.pyplot as plt
 import psutil
 import torch
 
-if not hasattr(signal, "SIGKILL"):  # NeMo expects this on Windows
-    signal.SIGKILL = signal.SIGTERM
-
-import nemo.collections.asr as nemo_asr
+from utils import load_model
 
 
 def bench(device):
-    model = nemo_asr.models.ASRModel.from_pretrained("nvidia/parakeet-tdt-0.6b-v2").eval().to(device)
+    model = load_model(device).to(device)
     model.transcribe(["tts.wav"])  # warm up
     start = time.time()
     model.transcribe(["tts.wav"])
