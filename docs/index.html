@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Parakeet quantization demo</title>
-  <meta name="description" content="Round real Parakeet speech model weights to fewer bits and see what is lost.">
+  <meta name="description" content="Round the weights of a real speech model to fewer bits and see when its transcript breaks.">
   <link rel="icon" href="data:,">
   <style>
     :root {
@@ -39,6 +39,18 @@
     @media (max-width: 34rem) { .panels { gap: 0.5rem; font-size: 0.8rem; } }
     .panels canvas { image-rendering: pixelated; aspect-ratio: 1; }
     #levels { height: 130px; }
+    h2 { margin: 2rem 0 0.75rem; font: 600 0.9rem system-ui, sans-serif; color: var(--soft); }
+    audio { height: 2.4rem; max-width: 100%; }
+    .controls { margin: 1rem 0; }
+    .transcripts { margin: 1.5rem 0; }
+    .transcripts h2 { margin: 1rem 0 0.25rem; }
+    .transcripts p { margin: 0; min-height: 3.2em; }
+    .transcripts .stats { min-height: 0; margin-top: 0.75rem; }
+    mark { background: none; color: inherit; text-decoration: underline 2px var(--pick); text-underline-offset: 4px; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font: 0.9rem system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+    th, td { padding: 0.4rem 0.5rem; text-align: right; border-bottom: 1px solid var(--line); }
+    th:first-child, td:first-child { text-align: left; padding-left: 0; }
   </style>
 </head>
 <body>
@@ -48,10 +60,19 @@
   <p>
     Parakeet is NVIDIA's speech recognition model. Its 618 million weights are
     32-bit numbers. Quantization rounds each one to a short list of allowed
-    values, so it can be stored in 8 bits or fewer. Drag the slider to round a
-    small patch of its real weights.
+    values, so it can be stored in 8 bits or fewer. Play a clip, then drag the
+    slider to see what the model hears when its weights are rounded.
   </p>
 
+  <div class="controls">
+    <label>Clip
+      <select id="clip">
+        <option value="0">phone message (text to speech)</option>
+        <option value="1">audiobook reading (LJSpeech)</option>
+      </select>
+    </label>
+    <audio id="audio" controls preload="metadata" src="clip1.wav"></audio>
+  </div>
   <div class="controls">
     <label>Bits <input id="bits" type="range" min="2" max="8" value="8"> <output id="bitsOut">8</output></label>
     <label>Scale
@@ -62,6 +83,15 @@
     </label>
   </div>
 
+  <div class="transcripts" aria-live="polite">
+    <h2>Original model</h2>
+    <p id="textBefore"></p>
+    <h2>Rounded model</h2>
+    <p id="textAfter"></p>
+    <p class="stats" id="wer"></p>
+  </div>
+
+  <h2>What happened to the weights</h2>
   <div class="panels">
     <figure><canvas id="before" width="48" height="48" role="img" aria-label="Original weights"></canvas><figcaption><b>Original</b>32-bit weights</figcaption></figure>
     <figure><canvas id="after" width="48" height="48" role="img" aria-label="Rounded weights"></canvas><figcaption><b>Rounded</b><span id="afterText"></span></figcaption></figure>
@@ -78,22 +108,35 @@
     The largest weight in this layer is 18, but most are smaller than 1. One
     scale for the whole layer has to stretch out to 18, which leaves few allowed
     values near zero, where most weights are. Giving each row its own scale
-    fixes much of that.
+    fixes much of that, which is why the transcript survives at 3 and 4 bits
+    with one scale per row and disappears with one per layer.
   </p>
 
+  <h2>The INT8 models from the repo</h2>
+  <div class="scroll"><table>
+    <tr><th></th><th>Time per clip</th><th>Size</th><th>Word error</th></tr>
+    <tr><td>Original, 32-bit</td><td>1981 ms</td><td>2396 MB</td><td>11.1%</td></tr>
+    <tr><td>OpenVINO INT8, performance</td><td>538 ms</td><td>626 MB</td><td>11.3%</td></tr>
+    <tr><td>OpenVINO INT8, mixed</td><td>1312 ms</td><td>626 MB</td><td>11.5%</td></tr>
+  </table></div>
+  <p class="stats">Measured on a CPU over 100 LJSpeech clips. These models also round the activations, which the slider above does not.</p>
+
   <footer>
-    The patch is the top-left 48&times;48 corner of the first feed-forward layer
-    in the encoder of
+    The transcripts are real output from
     <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2">parakeet-tdt-0.6b-v2</a>
-    (NVIDIA, CC BY 4.0). This page only rounds weights and does not run speech
-    recognition. The full INT8 pipeline is in the
+    (NVIDIA, CC BY 4.0), recorded ahead of time because the model is too big to
+    run here. Each setting rounds all 217 linear layers in the encoder, which
+    hold 86% of the weights. The colored squares are the top-left 48&times;48
+    corner of the first of those layers. Word error counts punctuation as
+    mistakes, so it starts at 11%. The code is in the
     <a href="https://github.com/KalChe/parakeetv2-quantization">repo</a>.
   </footer>
 </main>
 
 <script src="weights.js"></script>
+<script src="transcripts.js"></script>
 <script>
-const N = 48, PARAMS = 617869958, FULL_COLOR = 1.5;
+const N = 48, FULL_COLOR = 1.5;
 const $ = id => document.getElementById(id);
 const weights = new Float32Array(Uint8Array.from(atob(WEIGHTS), c => c.charCodeAt(0)).buffer);
 
@@ -144,6 +187,20 @@ function drawLevels(bits) {
   for (let v = -2; v <= 2; v++) ctx.fillText(v, x(v), h - 4);
 }
 
+// Underline the words that are not in the original transcript.
+function drawTranscripts(bits) {
+  const clip = $("clip").value, now = TRANSCRIPTS[`${$("scale").value}-${bits}`];
+  const before = TRANSCRIPTS.original.clips[clip], known = before.split(" ");
+  $("textBefore").textContent = before;
+  $("textAfter").replaceChildren(...(now.clips[clip] || "(nothing: the model heard no words)").split(" ").flatMap(word => {
+    const el = document.createElement(now.clips[clip] && !known.includes(word) ? "mark" : "span");
+    el.textContent = word;
+    return [el, " "];
+  }));
+  $("wer").textContent = `Word error over 100 test clips: ${now.wer}%, compared with ${TRANSCRIPTS.original.wer}% for the original. ` +
+    `The model takes ${((ROUNDED_WEIGHTS * bits / 8 + (ALL_WEIGHTS - ROUNDED_WEIGHTS) * 4) / 1e9).toFixed(2)} GB instead of ${(ALL_WEIGHTS * 4 / 1e9).toFixed(2)} GB.`;
+}
+
 function update() {
   const bits = +$("bits").value;
   const rounded = weights.map((w, i) => quantize(w, maxFor(i), bits));
@@ -160,10 +217,11 @@ function update() {
   $("afterText").textContent = `${bits}-bit, ${2 ** bits - 1} allowed values`;
   $("levelsText").textContent = $("scale").value === "row" ? " for the first row" : "";
   $("stats").textContent =
-    `Error is ${errorSize.toFixed(1)}% of the weights' size, and ${zeros.toFixed(0)}% of them became zero. ` +
-    `At ${bits} bits, all of Parakeet's weights would take ${(PARAMS * bits / 8 / 1e9).toFixed(2)} GB instead of ${(PARAMS * 4 / 1e9).toFixed(2)} GB.`;
+    `Error is ${errorSize.toFixed(1)}% of the weights' size, and ${zeros.toFixed(0)}% of them became zero.`;
+  drawTranscripts(bits);
 }
 
+$("clip").onchange = () => { $("audio").src = `clip${+$("clip").value + 1}.wav`; update(); };
 $("bits").oninput = $("scale").onchange = window.onresize = update;
 matchMedia("(prefers-color-scheme: dark)").onchange = update;
 update();
